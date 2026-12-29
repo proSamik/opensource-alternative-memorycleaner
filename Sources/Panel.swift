@@ -23,11 +23,17 @@ struct Panel: View {
     private var content: some View {
         VStack(spacing: 10) {
             header
+            if let t = m.message {
+                HStack(alignment: .top) {
+                    Label(t, systemImage: "checkmark.circle.fill").font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button { m.message = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Dismiss")
+                }.padding(10).background(.green.opacity(0.22), in: RoundedRectangle(cornerRadius: 9))
+            }
             if settings { settingsView }
             memory
             cpu
             disk
-            if let t = m.message { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
         }
         .padding(12)
         .frame(width: 370)
@@ -145,14 +151,25 @@ struct Panel: View {
                     if open == c { rows(c, list) }
                 }
             }
-            HStack {
+            if let c = m.cleaning {
+                ProgressView(value: Double(c.done), total: Double(max(1, c.total))) {
+                    HStack { ProgressView().controlSize(.small); Text(c.name.isEmpty ? "Cleaning…" : "Cleaning \(c.name)").lineLimit(1).truncationMode(.middle) }
+                } currentValueLabel: { Text("\(bytes(c.done)) of \(bytes(c.total))").monospacedDigit() }
+            } else if let q = m.question {
+                Text("Clean \(bytes(m.tickedSize))?").font(.headline)
+                Text(q).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button { m.question = nil } label: { Text("Cancel").frame(maxWidth: .infinity).padding(.vertical, 3) }
+                    Button { m.clean() } label: { Text("Clean").frame(maxWidth: .infinity).padding(.vertical, 3) }.buttonStyle(.borderedProminent).tint(.red)
+                }
+            } else { HStack {
                 Button { m.scan() } label: { Text(m.scanning ?? (m.items.isEmpty ? "Scan Storage" : "Scan Again")).frame(maxWidth: .infinity).padding(.vertical, 3) }
                     .disabled(m.scanning != nil)
                 if !m.items.isEmpty {
-                    Button { m.clean() } label: { Text("Free Up \(bytes(m.tickedSize))").frame(maxWidth: .infinity).padding(.vertical, 3) }
+                    Button { m.askToClean() } label: { Text(m.tickedSize == 0 ? "Nothing Ticked" : "Free Up \(bytes(m.tickedSize))").frame(maxWidth: .infinity).padding(.vertical, 3) }
                         .buttonStyle(.borderedProminent).disabled(m.tickedSize == 0 || m.scanning != nil)
                 }
-            }
+            } }
         }
     }
     private var known: Int64 { Category.allCases.reduce(0) { $0 + m.size($1) } }
@@ -165,7 +182,7 @@ struct Panel: View {
                     HStack {
                         Toggle(i.name, isOn: Binding(get: { i.ticked }, set: { on in
                             if let n = m.items[c]?.firstIndex(where: { $0.path == i.path }) { m.items[c]?[n].ticked = on }
-                        })).labelsHidden().toggleStyle(.checkbox)
+                        })).labelsHidden().toggleStyle(.checkbox).disabled(m.cleaning != nil || m.question != nil)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(i.name).lineLimit(1).truncationMode(.middle)
                             Text(i.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
