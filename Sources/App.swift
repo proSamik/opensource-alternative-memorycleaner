@@ -18,7 +18,16 @@ import SwiftUI
     @AppStorage("autoFree") var autoFree = false
     @AppStorage("threshold") var threshold = 85.0
     @AppStorage("sortByCPU") var sortByCPU = false
+    @AppStorage("window") var window = false               // false: under the menu bar icon
+    @AppStorage("position") var position = 2               // 3x3 grid, left to right, top to bottom. -1: where it was dragged
+    @AppStorage("corner") var corner = ""
+    @AppStorage("inFront") var inFront = true
+    @AppStorage("wasOpen") var wasOpen = false
+    @AppStorage("widget") var widget = false
+    @AppStorage("widgetInFront") var widgetInFront = false
+    @AppStorage("widgetCorner") var widgetCorner = ""
     var onTick: () -> Void = {}
+    var onLayout: () -> Void = {}
     var visible = false { didSet { if visible { tick() } } }
     private var processes = Processes(), lastFree = Date.distantPast, timer: Timer?
 
@@ -38,7 +47,7 @@ import SwiftUI
             // The order stays put while an app is picked, so its Quit buttons never move away from the pointer.
             let place = pickedApp == nil ? [:] : Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1.id, $0) })
             apps = pickedApp == nil ? now : now.filter { place[$0.id] != nil }.sorted { place[$0.id]! < place[$1.id]! } + now.filter { place[$0.id] == nil }
-        } else if metric == "Disk" { disk = .read() }
+        } else if metric == "Disk" || widget { disk = .read() }
         if autoFree, mem.fraction * 100 >= threshold, cpu.total < 0.3, Date().timeIntervalSince(lastFree) > 600 { freeMemory() }
         onTick()
     }
@@ -179,9 +188,25 @@ import SwiftUI
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    let model = Model(), popover = NSPopover()
+/// A borderless window that shows SwiftUI content and takes clicks without bringing the app to the front.
+final class FloatPanel: NSPanel {
+    private final class Host<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } }
+    override var canBecomeKey: Bool { true }
+    init<V: View>(_ view: V, size: NSSize) {
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isReleasedWhenClosed = false; hidesOnDeactivate = false
+        backgroundColor = .clear; isOpaque = false; hasShadow = true
+        let host = Host(rootView: view)
+        host.sizingOptions = []
+        contentView = host
+    }
+}
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let model = Model()
     var item: NSStatusItem!
+    var panel: FloatPanel?, widget: FloatPanel?
+    private var height: CGFloat = 700, placing = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -189,31 +214,109 @@ import SwiftUI
         item.button?.target = self
         item.button?.imagePosition = .imageLeading
         item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        popover.behavior = .transient
-        popover.delegate = self
         model.onTick = { [unowned self] in
             let f = model.fraction
             item.button?.title = " \(Int((f * 100).rounded()))%"
             item.button?.image = ring(f)
         }
+        model.onLayout = { [unowned self] in place(); updateWidget() }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.model.onLayout() }
+        }
         model.start()
-        if CommandLine.arguments.contains("--open") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggle() } }
+        updateWidget()
+        // A window that was open when the app quit opens again.
+        if CommandLine.arguments.contains("--open") || model.window && model.wasOpen { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.show() } }
     }
 
+    /// Only the menu bar icon closes the panel.
     @objc func toggle() {
-        if popover.isShown { return popover.performClose(nil) }
-        guard let b = item.button else { return }
-        model.visible = true            // loads the app list first, so the panel opens at its full size
-        let room = (b.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
-        let host = NSHostingController(rootView: Panel(m: model, maxHeight: room - 30))
-        host.sizingOptions = .preferredContentSize
-        host.view.layoutSubtreeIfNeeded()
-        popover.contentViewController = host
-        popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        guard let w = panel else { return show() }
+        if !w.occlusionState.contains(.visible) { return show() }        // covered by other windows, so bring it back
+        w.close(); panel = nil
+        model.visible = false; model.pickedApp = nil; model.wasOpen = false
     }
-    func popoverDidClose(_ n: Notification) { model.visible = false; model.pickedApp = nil; popover.contentViewController = nil }
-    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { toggle(); return false }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { show(); return false }
+
+    private func show() {
+        if panel == nil {
+            model.visible = true        // loads the app list first, so the panel opens at its full size
+            let w = FloatPanel(Panel(m: model, resized: { [weak self] h in self?.height = h; self?.place() })
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(Color(nsColor: .windowBackgroundColor)).clipShape(RoundedRectangle(cornerRadius: 12)), size: NSSize(width: 370, height: height))
+            w.title = "Raccoon Cleaner"
+            w.delegate = self
+            panel = w
+            w.contentView?.layoutSubtreeIfNeeded()
+        }
+        model.wasOpen = true
+        place()
+        panel?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Under the menu bar icon, or as a window in one of nine positions or wherever it was dragged.
+    private func place() {
+        guard let w = panel else { return }
+        let icon = item.button?.window
+        let area = ((w.isVisible ? w.screen : nil) ?? icon?.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        w.level = !model.window || model.inFront ? .floating : .normal
+        w.isMovableByWindowBackground = model.window
+        w.collectionBehavior = !model.window || model.inFront ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.managed]
+        var size = NSSize(width: 370, height: min(height, area.height - 16)), origin: NSPoint
+        let dropped = NSPointFromString(model.corner)       // the top left corner, so the panel grows downwards
+        if !model.window, let icon {
+            let room = (icon.screen ?? NSScreen.screens[0]).visibleFrame
+            size.height = min(height, room.height - 16)
+            origin = NSPoint(x: min(max(icon.frame.midX - 185, room.minX + 8), room.maxX - 378), y: min(icon.frame.minY, room.maxY) - 6 - size.height)
+        } else if model.position < 0, let s = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -1, dy: -1).contains(NSPoint(x: dropped.x + 185, y: dropped.y - 20)) }) {
+            size.height = min(height, s.visibleFrame.height)
+            origin = NSPoint(x: dropped.x, y: max(dropped.y - size.height, s.visibleFrame.minY))
+        } else {
+            origin = grid(model.position < 0 ? 2 : model.position, size, area)
+        }
+        placing = true
+        w.setFrame(NSRect(origin: origin, size: size), display: true)
+        w.invalidateShadow()
+        placing = false
+    }
+    private func grid(_ i: Int, _ size: NSSize, _ area: NSRect) -> NSPoint {
+        let a = area.insetBy(dx: 8, dy: 8)
+        return NSPoint(x: a.minX + (a.width - size.width) * CGFloat(i % 3) / 2, y: a.maxY - size.height - (a.height - size.height) * CGFloat(i / 3) / 2)
+    }
+
+    /// The small live view on the desktop. It uses the numbers the menu bar already reads, so it costs almost nothing.
+    private func updateWidget() {
+        guard model.widget else { widget?.close(); widget = nil; return }
+        let size = NSSize(width: 270, height: 112)
+        if widget == nil {
+            let w = FloatPanel(Widget(m: model), size: size)
+            w.title = "Raccoon Cleaner Widget"
+            w.isMovableByWindowBackground = true
+            w.delegate = self
+            widget = w
+        }
+        guard let w = widget else { return }
+        w.level = model.widgetInFront ? .floating : NSWindow.Level(Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        let saved = NSRect(origin: NSPointFromString(model.widgetCorner), size: size)
+        let fits = model.widgetCorner != "" && NSScreen.screens.contains { $0.frame.contains(NSPoint(x: saved.midX, y: saved.midY)) }
+        placing = true
+        w.setFrame(NSRect(origin: fits ? saved.origin : grid(8, size, (NSScreen.main ?? NSScreen.screens[0]).visibleFrame), size: size), display: true)
+        placing = false
+        w.orderFrontRegardless()
+    }
+
+    func windowDidMove(_ n: Notification) {
+        guard !placing, let w = n.object as? NSWindow, w.isVisible else { return }
+        if w === widget { model.widgetCorner = NSStringFromPoint(w.frame.origin) }
+        if w === panel, model.window { model.corner = NSStringFromPoint(NSPoint(x: w.frame.minX, y: w.frame.maxY)); model.position = -1 }
+    }
+    /// The app list is not read while other windows cover the panel.
+    func windowDidChangeOcclusionState(_ n: Notification) {
+        guard let w = panel, n.object as? NSWindow === w else { return }
+        let seen = w.occlusionState.contains(.visible)
+        if seen != model.visible { model.visible = seen }
+    }
 
     private func ring(_ f: Double) -> NSImage {
         let img = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { r in
