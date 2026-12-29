@@ -39,6 +39,12 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 ## Features
 
 - **Memory:** app, wired, compressed, cached and free memory, plus swap
+- **Stays open:** click the menu bar icon to open the panel, and again to close it
+- **Menu or window:** open it under the icon, or as a window in nine positions or wherever you drag it, in front of other windows if you like
+- **Live widget:** memory, CPU and disk on the desktop, updated every 2 seconds. It is drawn by the app, because macOS refreshes widgets from the widget gallery only now and then
+
+  <img src="docs/images/widget.png" width="270" alt="The desktop widget: rings for memory, CPU and disk">
+
 - **Heavy apps:** each app's helper processes are added together, sorted by memory or CPU, in a list that scrolls. Click an app to get its Quit and Force buttons
 - **Free Up Memory:** one click, or automatic above a level you choose
 - **CPU:** load for every core, and load average
