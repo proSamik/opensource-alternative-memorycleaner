@@ -207,7 +207,7 @@ final class FloatPanel: NSPanel {
     var item: NSStatusItem!
     var panel: FloatPanel?, widget: FloatPanel?
     private var height: CGFloat = 700, placing = false
-    private var clicks: Any?, typing: Timer?
+    private var clicks: [Any] = [], typing: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -243,15 +243,17 @@ final class FloatPanel: NSPanel {
         watchOutside()
     }
 
-    /// Under the icon, the panel also goes away on a double click outside it or when you type in another app.
-    /// A single click leaves it open, and so does a shortcut. As a window it always stays.
+    /// Under the icon, the panel also goes away on the second click outside it, however long after the first,
+    /// or when you type in another app. A click inside starts the count again. As a window it always stays.
     private func watchOutside() {
-        if let c = clicks { NSEvent.removeMonitor(c); clicks = nil }
+        clicks.forEach(NSEvent.removeMonitor); clicks = []
         typing?.invalidate(); typing = nil
         guard panel?.isVisible == true, !model.window else { return }
-        clicks = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
-            if e.clickCount == 2 { MainActor.assumeIsolated { self?.hide() } }
-        }
+        var outside = 0
+        clicks = [NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            outside += 1
+            if outside > 1 { MainActor.assumeIsolated { self?.hide() } }
+        }, NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { outside = 0; return $0 }].compactMap { $0 }
         // macOS only says how many keys were pressed, not which ones, so this needs no permission.
         @Sendable nonisolated func count() -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) }
         var seen = count(), last = Date.distantPast
