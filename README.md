@@ -47,7 +47,9 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 
 ## Install
 
-There is no ready-made download yet. Build it from source: you need macOS 14.4 or later and the Xcode command line tools (`xcode-select --install`).
+**[Download the latest version](https://github.com/proSamik/opensource-alternative-memorycleaner/releases/latest)**, open the `.dmg` and drag Raccoon Cleaner to Applications. It runs on Apple silicon and Intel, and is signed and notarized by Apple.
+
+Or build it from source. You need macOS 14.4 or later and the Xcode command line tools (`xcode-select --install`):
 
 ```sh
 git clone https://github.com/proSamik/opensource-alternative-memorycleaner.git
@@ -105,6 +107,10 @@ A duplicate inside a project folder may still be needed by that project, so look
 - [Mirror Howl](https://github.com/proSamik/mirror-howl): mirror and control your iPhone, iPad or Android device from your Mac.
 - [Panda Stream](https://github.com/proSamik/panda-stream): turn an iPad Pro into a live-streaming studio.
 - [Eagle Mirror](https://github.com/proSamik/opensource-alternative-handmirror): check your camera from the menu bar.
+
+## For maintainers
+
+[Make a release](docs/RELEASING.md)
 
 ## License
 
