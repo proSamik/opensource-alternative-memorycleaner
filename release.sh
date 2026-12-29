@@ -46,5 +46,19 @@ xcrun stapler validate -q "$DMG"
 spctl -a -vv "$APP"
 spctl -a -vv -t open --context context:primary-signature "$DMG"
 shasum -a 256 "$DMG"
-[[ $1 == --upload ]] && gh release create "v$VERSION" "$DMG" --title "$NAME $VERSION" --generate-notes
+[[ $1 == --upload ]] || exit 0
+
+REPO=$(gh repo view --json url --jq .url) TAG="v$VERSION" FILE=${DMG:t}
+gh release view "$TAG" >/dev/null 2>&1 && { echo "$TAG is already released. Raise the version in Info.plist."; exit 1 }
+PREV=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
+cat > "$WORK/notes.md" <<NOTES
+**[Download $NAME $VERSION for Mac]($REPO/releases/download/$TAG/$FILE)**
+
+Open the \`.dmg\` and drag $NAME to Applications. Needs macOS $(get LSMinimumSystemVersion) or later, on Apple silicon or Intel. Signed and notarized by Apple.
+
+[Source code for this version]($REPO/tree/$TAG)${PREV:+ · [Changes since $PREV]($REPO/compare/$PREV...$TAG)}
+
+SHA-256: \`$(shasum -a 256 "$DMG" | cut -d' ' -f1)\`
+NOTES
+gh release create "$TAG" "$DMG" --target "$(git rev-parse HEAD)" --title "$NAME $VERSION" --notes-file "$WORK/notes.md"
 exit 0
