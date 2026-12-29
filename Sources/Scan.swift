@@ -223,13 +223,25 @@ enum Scanner {
         return "\(f.length)-" + hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Whether a cache folder is used by one of these apps. Folders are named after the bundle ID ("com.google.Chrome"),
+    /// a part of it ("Google"), or the app itself ("Comet").
+    static func belongs(_ folder: String, to apps: [String]) -> Bool {
+        let f = folder.lowercased()
+        return apps.contains { app in
+            let a = app.lowercased()
+            return a == f || f.hasPrefix(a + ".") || a.contains(".") && a.split(separator: ".").dropFirst().contains(Substring(f))
+        }
+    }
+
     /// Junk is deleted for good, everything else goes to the Trash. Returns bytes handled and what was skipped.
-    static func clean(_ items: [Item], in category: Category) -> (done: Int64, cleaned: Set<String>, skipped: [String]) {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    static func clean(_ items: [Item], in category: Category, progress: (Item) -> Void = { _ in }) -> (done: Int64, cleaned: Set<String>, skipped: [String]) {
+        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
+            .flatMap { [$0.bundleIdentifier, $0.localizedName].compactMap { $0 } }
         let runningPaths = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path })
         var done: Int64 = 0, cleaned: Set<String> = [], skipped: [String] = []
         for item in items {
-            if running.contains(item.name) || runningPaths.contains(item.path) { skipped.append(item.name + " (running)"); continue }
+            progress(item)
+            if category == .junk && belongs(item.name, to: running) || runningPaths.contains(item.path) { skipped.append(item.name + " (running)"); continue }
             do {
                 if category == .junk {
                     // Keep the folder itself: some apps do not recreate it.
