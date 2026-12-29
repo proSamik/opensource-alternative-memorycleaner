@@ -47,7 +47,7 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 
 ## Install
 
-**[Download the latest version](https://github.com/proSamik/opensource-alternative-memorycleaner/releases/latest)**, open the `.dmg` and drag Raccoon Cleaner to Applications. It runs on Apple silicon and Intel, and is signed and notarized by Apple.
+**[Download the latest version](https://github.com/proSamik/opensource-alternative-memorycleaner/releases/latest)**, open the `.dmg` and drag Raccoon Cleaner to Applications. It runs on Apple silicon and Intel, and is signed and notarized by Apple. It is not on the Mac App Store, because apps there are not allowed to clean other apps' caches.
 
 Or build it from source. You need macOS 14.4 or later and the Xcode command line tools (`xcode-select --install`):
 
