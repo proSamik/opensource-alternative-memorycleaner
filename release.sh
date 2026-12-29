@@ -56,6 +56,8 @@ cat > "$WORK/notes.md" <<NOTES
 
 Open the \`.dmg\` and drag $NAME to Applications. Needs macOS $(get LSMinimumSystemVersion) or later, on Apple silicon or Intel. Signed and notarized by Apple.
 
+It is not on the Mac App Store, because apps there are not allowed to clean other apps' caches.
+
 [Source code for this version]($REPO/tree/$TAG)${PREV:+ · [Changes since $PREV]($REPO/compare/$PREV...$TAG)}
 
 SHA-256: \`$(shasum -a 256 "$DMG" | cut -d' ' -f1)\`
