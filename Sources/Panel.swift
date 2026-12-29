@@ -1,0 +1,220 @@
+import ServiceManagement
+import SwiftUI
+
+struct Panel: View {
+    @ObservedObject var m: Model
+    @State private var open: Category?
+    @State private var settings = false
+    @State private var login = SMAppService.mainApp.status == .enabled
+
+    var body: some View {
+        VStack(spacing: 10) {
+            header
+            if settings { settingsView }
+            memory
+            cpu
+            disk
+            if let t = m.message { Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+        }
+        .padding(12)
+        .frame(width: 370)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var header: some View {
+        HStack {
+            Text("Raccoon Cleaner").font(.headline)
+            Spacer()
+            Menu {
+                Section("Mole") {
+                    Button("Preview Clean (Dry Run)") { m.terminal("mo clean --dry-run") }
+                    Button("Deep Clean") { m.terminal("mo clean") }
+                    Button("Optimize") { m.terminal("mo optimize") }
+                    Button("Remove Project Build Files") { m.terminal("mo purge") }
+                    Button("Uninstall Apps Completely") { m.terminal("mo uninstall") }
+                    Button("Explore Disk") { m.terminal("mo analyze") }
+                }
+                Section("System") {
+                    Button("Open htop") { m.terminal("htop") }
+                    Button("Purge Memory as Admin") { m.deepPurge() }
+                }
+            } label: { Image(systemName: "wrench.and.screwdriver") }
+                .menuStyle(.borderlessButton).fixedSize().help("Tools")
+            Button { settings.toggle() } label: { Image(systemName: "gearshape") }.buttonStyle(.borderless).help("Settings")
+        }
+    }
+
+    private var settingsView: some View {
+        card {
+            Picker("Menu bar shows", selection: m.$metric) { ForEach(["Memory", "CPU", "Disk"], id: \.self) { Text($0) } }
+            Toggle("Open at login", isOn: $login).onChange(of: login) { _, on in
+                do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
+                catch { m.message = error.localizedDescription; login = SMAppService.mainApp.status == .enabled }
+            }
+            HStack {
+                Button("Full Disk Access…") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+                }.help("Lets scans see the Trash and protected folders without asking for each one")
+                Spacer()
+                Button("Quit Raccoon Cleaner") { NSApp.terminate(nil) }
+            }
+        }
+    }
+
+    private var memory: some View {
+        card {
+            title("Memory", m.mem.fraction)
+            StackBar(total: m.mem.total, parts: [(m.mem.app, .blue), (m.mem.wired, .orange), (m.mem.compressed, .purple), (m.mem.cached, .gray)])
+            HStack(spacing: 6) {
+                legend("App", m.mem.app, .blue); legend("Wired", m.mem.wired, .orange)
+                legend("Compressed", m.mem.compressed, .purple); legend("Cached", m.mem.cached, .gray)
+            }
+            Text("\(mb(m.mem.used)) used of \(mb(m.mem.total)), \(mb(m.mem.free)) free, \(mb(m.mem.swapUsed)) swap")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            HStack {
+                Text("Heavy apps").font(.subheadline)
+                Spacer()
+                Picker("Sort by", selection: m.$sortByCPU) { Text("Memory").tag(false); Text("CPU").tag(true) }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+                    .onChange(of: m.sortByCPU) { m.tick() }
+            }
+            ForEach(m.apps.prefix(6)) { AppRow(app: $0, m: m) }
+            Button { m.freeMemory() } label: {
+                Text(m.freeing ? "Freeing…" : "Free Up Memory").frame(maxWidth: .infinity).padding(.vertical, 3)
+            }.buttonStyle(.borderedProminent).disabled(m.freeing)
+            HStack {
+                Toggle("Free up automatically above \(Int(m.threshold))%", isOn: m.$autoFree).font(.caption).toggleStyle(.checkbox)
+                Spacer()
+                Slider(value: m.$threshold, in: 60...95).controlSize(.mini).frame(width: 90).disabled(!m.autoFree)
+                    .accessibilityLabel("Memory level for automatic cleaning")
+            }
+        }
+    }
+
+    private var cpu: some View {
+        card {
+            title("CPU", m.cpu.total)
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(Array(m.cpu.cores.enumerated()), id: \.offset) { i, load in
+                    VStack(spacing: 2) {
+                        GeometryReader { g in
+                            ZStack(alignment: .bottom) {
+                                RoundedRectangle(cornerRadius: 3).fill(.quaternary)
+                                RoundedRectangle(cornerRadius: 3).fill(color(load)).frame(height: max(2, g.size.height * load))
+                            }
+                        }.frame(height: 30)
+                        Text("\(Int(load * 100))").font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary)
+                    }.accessibilityLabel("Core \(i + 1), \(Int(load * 100)) percent")
+                }
+            }
+            Text("Load average " + loadAverage().map { String(format: "%.2f", $0) }.joined(separator: "  "))
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+
+    private var disk: some View {
+        card {
+            title("Disk", m.disk.fraction)
+            StackBar(total: m.disk.total, parts: [(max(0, m.disk.used - known), .gray)] + Category.allCases.map { (m.size($0), $0.color) })
+            Text("\(bytes(m.disk.used)) used of \(bytes(m.disk.total)), \(bytes(m.disk.free)) free").font(.caption).foregroundStyle(.secondary)
+            ForEach(Category.allCases) { c in
+                if let list = m.items[c] {
+                    Button { open = open == c ? nil : c } label: {
+                        HStack {
+                            Image(systemName: open == c ? "chevron.down" : "chevron.right").font(.caption).frame(width: 12)
+                            Circle().fill(c.color).frame(width: 8, height: 8)
+                            Text(c.rawValue)
+                            Spacer()
+                            Text(bytes(m.size(c))).monospacedDigit()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    if open == c { rows(c, list) }
+                }
+            }
+            HStack {
+                Button { m.scan() } label: { Text(m.scanning ?? (m.items.isEmpty ? "Scan Storage" : "Scan Again")).frame(maxWidth: .infinity).padding(.vertical, 3) }
+                    .disabled(m.scanning != nil)
+                if !m.items.isEmpty {
+                    Button { m.clean() } label: { Text("Free Up \(bytes(m.tickedSize))").frame(maxWidth: .infinity).padding(.vertical, 3) }
+                        .buttonStyle(.borderedProminent).disabled(m.tickedSize == 0 || m.scanning != nil)
+                }
+            }
+        }
+    }
+    private var known: Int64 { Category.allCases.reduce(0) { $0 + m.size($1) } }
+
+    private func rows(_ c: Category, _ list: [Item]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 5) {
+                if list.isEmpty { Text("Nothing found").font(.caption).foregroundStyle(.secondary) }
+                ForEach(list) { i in
+                    HStack {
+                        Toggle(i.name, isOn: Binding(get: { i.ticked }, set: { on in
+                            if let n = m.items[c]?.firstIndex(where: { $0.path == i.path }) { m.items[c]?[n].ticked = on }
+                        })).labelsHidden().toggleStyle(.checkbox)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(i.name).lineLimit(1).truncationMode(.middle)
+                            Text(i.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer()
+                        Text(bytes(i.size)).font(.caption.monospacedDigit())
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.path)]) }
+                            label: { Image(systemName: "magnifyingglass") }.buttonStyle(.borderless).help("Show in Finder")
+                    }.help(i.path)
+                }
+            }.padding(.leading, 18).padding(.trailing, 10)
+        }.frame(height: 170)
+    }
+
+    private func mb(_ n: Int64) -> String { bytes(n, memory: true) }
+    private func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
+    private func title(_ t: String, _ f: Double) -> some View {
+        HStack { Text(t).font(.headline); Spacer(); Text("\(Int((f * 100).rounded()))%").font(.title3.bold().monospacedDigit()).foregroundStyle(color(f)) }
+    }
+    private func legend(_ t: String, _ n: Int64, _ c: Color) -> some View {
+        HStack(spacing: 3) { Circle().fill(c).frame(width: 6, height: 6); Text("\(t) \(mb(n))") }.font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    private func card<V: View>(@ViewBuilder _ v: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 7, content: v).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+struct AppRow: View {
+    let app: AppUsage
+    let m: Model
+    @State private var hover = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 16, height: 16)
+            Text(app.name).lineLimit(1)
+            Spacer()
+            if hover {
+                Button("Quit") { m.quit(app) }.controlSize(.mini)
+                Button("Force") { m.quit(app, force: true) }.controlSize(.mini)
+            }
+            Text("\(Int(app.cpu * 100))%").foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+            Text(bytes(app.memory, memory: true)).frame(width: 66, alignment: .trailing)
+        }
+        .font(.callout.monospacedDigit()).frame(height: 18).contentShape(Rectangle()).onHover { hover = $0 }
+        .help("\(app.pids.count) process\(app.pids.count == 1 ? "" : "es")")
+    }
+}
+
+struct StackBar: View {
+    let total: Int64, parts: [(Int64, Color)]
+    var body: some View {
+        GeometryReader { g in
+            HStack(spacing: 1) {
+                ForEach(parts.indices, id: \.self) { i in
+                    Rectangle().fill(parts[i].1).frame(width: max(0, g.size.width * Double(parts[i].0) / Double(max(1, total)) - 1))
+                }
+                Spacer(minLength: 0)
+            }.background(.quaternary)
+        }.frame(height: 11).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityHidden(true)
+    }
+}
+
+extension Category {
+    var color: Color { switch self { case .junk: .blue; case .duplicates: .purple; case .apps: .orange; case .large: .yellow } }
+}
