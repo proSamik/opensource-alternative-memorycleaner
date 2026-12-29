@@ -7,6 +7,7 @@ import SwiftUI
     @Published var cpu = CPU()
     @Published var disk = Disk.read()
     @Published var apps: [AppUsage] = []
+    @Published var pickedApp: String?                // the app clicked in the list, which shows its Quit buttons
     @Published var items: [Category: [Item]] = [:]
     @Published var scanning: String?
     @Published var freeing = false
@@ -32,7 +33,11 @@ import SwiftUI
         mem = .read(); cpu.sample()
         if visible {                    // the process list is only read while the panel is open
             disk = .read()
-            apps = processes.sample().sorted { sortByCPU ? $0.cpu > $1.cpu : $0.memory > $1.memory }
+            let now = processes.sample().sorted { sortByCPU ? $0.cpu > $1.cpu : $0.memory > $1.memory }
+            if !now.contains(where: { $0.id == pickedApp }) { pickedApp = nil }
+            // The order stays put while an app is picked, so its Quit buttons never move away from the pointer.
+            let place = pickedApp == nil ? [:] : Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1.id, $0) })
+            apps = pickedApp == nil ? now : now.filter { place[$0.id] != nil }.sorted { place[$0.id]! < place[$1.id]! } + now.filter { place[$0.id] == nil }
         } else if metric == "Disk" { disk = .read() }
         if autoFree, mem.fraction * 100 >= threshold, cpu.total < 0.3, Date().timeIntervalSince(lastFree) > 600 { freeMemory() }
         onTick()
@@ -207,7 +212,7 @@ import SwiftUI
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
-    func popoverDidClose(_ n: Notification) { model.visible = false; popover.contentViewController = nil }
+    func popoverDidClose(_ n: Notification) { model.visible = false; model.pickedApp = nil; popover.contentViewController = nil }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { toggle(); return false }
 
     private func ring(_ f: Double) -> NSImage {
