@@ -98,7 +98,7 @@ struct Panel: View {
                 Spacer()
                 Picker("Sort by", selection: m.$sortByCPU) { Text("Memory").tag(false); Text("CPU").tag(true) }
                     .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-                    .onChange(of: m.sortByCPU) { m.tick() }
+                    .onChange(of: m.sortByCPU) { m.pickedApp = nil; m.tick() }
             }
             // Six and a half rows, so that it is clear the list goes on.
             ScrollView {
@@ -222,22 +222,29 @@ struct Panel: View {
 
 struct AppRow: View {
     let app: AppUsage
-    let m: Model
-    @State private var hover = false
+    @ObservedObject var m: Model
+    @State private var ready = false        // false for a moment, so that a double click cannot land on Quit
+    private var picked: Bool { m.pickedApp == app.id }
     var body: some View {
         HStack(spacing: 6) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.id)).resizable().frame(width: 16, height: 16)
             Text(app.name).lineLimit(1)
             Spacer()
-            if hover {
-                Button("Quit") { m.quit(app) }.controlSize(.mini)
-                Button("Force") { m.quit(app, force: true) }.controlSize(.mini)
+            if picked {
+                Group {
+                    Button("Quit") { m.quit(app); m.pickedApp = nil }
+                    Button("Force") { m.quit(app, force: true); m.pickedApp = nil }
+                }.controlSize(.mini).disabled(!ready)
+                    .task { try? await Task.sleep(for: .seconds(0.5)); ready = true }.onDisappear { ready = false }
             }
             Text(app.cpu > 0 && app.cpu < 0.01 ? "<1% CPU" : "\(Int(app.cpu * 100))% CPU").foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
             Text(bytes(app.memory, memory: true)).frame(width: 66, alignment: .trailing)
         }
-        .font(.callout.monospacedDigit()).frame(height: 18).contentShape(Rectangle()).onHover { hover = $0 }
-        .help("\(app.pids.count) process\(app.pids.count == 1 ? "" : "es"). 100% CPU is one full core.")
+        .font(.callout.monospacedDigit()).frame(height: 18)
+        .background(RoundedRectangle(cornerRadius: 5).fill(.quaternary).padding(-3).opacity(picked ? 1 : 0))
+        .contentShape(Rectangle()).onTapGesture { m.pickedApp = picked ? nil : app.id }
+        .accessibilityAction(named: picked ? "Hide Quit buttons" : "Show Quit buttons") { m.pickedApp = picked ? nil : app.id }
+        .help("\(app.pids.count) process\(app.pids.count == 1 ? "" : "es"). 100% CPU is one full core. Click for Quit and Force.")
     }
 }
 
