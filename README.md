@@ -39,7 +39,7 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 ## Features
 
 - **Memory:** app, wired, compressed, cached and free memory, plus swap
-- **Out of your way:** click the menu bar icon to open or close the panel. It never takes the keyboard from the app you are in, and it goes away when you type or double click somewhere else. A single click leaves it open, and in window mode it always stays
+- **Out of your way:** click the menu bar icon to open or close the panel. It never takes the keyboard from the app you are in, and it goes away when you type somewhere else or click outside it twice. In window mode it always stays
 - **Menu or window:** open it under the icon, or as a window in nine positions or wherever you drag it, in front of other windows if you like
 - **Live widget:** memory, CPU and disk on the desktop, updated every 2 seconds. It is drawn by the app, because macOS refreshes widgets from the widget gallery only now and then
 
