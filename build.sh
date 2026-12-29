@@ -18,7 +18,7 @@ rm $BINS
 strip -x "$APP/Contents/MacOS/$NAME"
 cp Info.plist "$APP/Contents/"
 cp Resources/*.jpg "$APP/Contents/Resources/"
-if [[ build/AppIcon.icns -ot "$(command ls -t Resources/*.jpg | head -1)" ]]; then      # only when the artwork changed
+if [[ ! -f build/AppIcon.icns || build/AppIcon.icns -ot "$(command ls -t Resources/*.jpg | head -1)" ]]; then      # only when the artwork changed
 "$APP/Contents/MacOS/$NAME" --icon build/icon.png
 for s in 16 32 128 256 512; do
   sips -z $s $s build/icon.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null
