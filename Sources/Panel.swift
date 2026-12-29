@@ -18,6 +18,8 @@ struct Panel: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 370, height: min(height, maxHeight))
+        // Solid, also behind the arrow, so the text is readable over any wallpaper or window.
+        .background(Color(nsColor: .windowBackgroundColor).padding(-80))
     }
 
     private var content: some View {
@@ -98,7 +100,10 @@ struct Panel: View {
                     .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
                     .onChange(of: m.sortByCPU) { m.tick() }
             }
-            ForEach(m.apps.prefix(6)) { AppRow(app: $0, m: m) }
+            // Six and a half rows, so that it is clear the list goes on.
+            ScrollView {
+                LazyVStack(spacing: 7) { ForEach(m.apps) { AppRow(app: $0, m: m) } }.padding(.trailing, m.apps.count > 6 ? 10 : 0)
+            }.frame(height: 6.5 * 25)
             Button { m.freeMemory() } label: {
                 Text(m.freeing ? "Freeing…" : "Free Up Memory").frame(maxWidth: .infinity).padding(.vertical, 3)
             }.buttonStyle(.borderedProminent).disabled(m.freeing)
@@ -200,7 +205,12 @@ struct Panel: View {
     private func mb(_ n: Int64) -> String { bytes(n, memory: true) }
     private func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
     private func title(_ t: String, _ f: Double) -> some View {
-        HStack { Text(t).font(.headline); Spacer(); Text("\(Int((f * 100).rounded()))%").font(.title3.bold().monospacedDigit()).foregroundStyle(color(f)) }
+        HStack(spacing: 6) {
+            Text(t).font(.headline)
+            Spacer()
+            Circle().fill(color(f)).frame(width: 9, height: 9)
+            Text("\(Int((f * 100).rounded()))%").font(.title3.bold().monospacedDigit())
+        }
     }
     private func legend(_ t: String, _ n: Int64, _ c: Color) -> some View {
         HStack(spacing: 3) { Circle().fill(c).frame(width: 6, height: 6); Text("\(t) \(mb(n))") }.font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
