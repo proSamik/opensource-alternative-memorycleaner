@@ -11,6 +11,8 @@ import SwiftUI
     @Published var scanning: String?
     @Published var freeing = false
     @Published var message: String?
+    @Published var question: String?                // asked in the panel before anything is removed
+    @Published var cleaning: (name: String, done: Int64, total: Int64)?
     @AppStorage("metric") var metric = "Memory"
     @AppStorage("autoFree") var autoFree = false
     @AppStorage("threshold") var threshold = 85.0
@@ -87,19 +89,32 @@ import SwiftUI
     }
     var tickedSize: Int64 { Category.allCases.reduce(0) { $0 + size($1, ticked: true) } }
 
-    func clean() {
-        let picked = Category.allCases.map { c in (c, (items[c] ?? []).filter(\.ticked)) }.filter { !$1.isEmpty }
+    private var picked: [(Category, [Item])] {
+        Category.allCases.map { c in (c, (items[c] ?? []).filter(\.ticked)) }.filter { !$1.isEmpty }
+    }
+
+    func askToClean() {
         let junk = size(.junk, ticked: true), rest = tickedSize - junk
         var text: [String] = []
         if junk > 0 { text.append("\(bytes(junk)) of junk will be deleted for good.") }
         if picked.contains(where: { $0.0 == .junk && $0.1.contains { $0.path.hasSuffix("/.Trash") } }) { text.append("This empties your Trash.") }
         if rest > 0 { text.append("\(bytes(rest)) of apps and files will move to the Trash. Empty it to get the space back.") }
-        guard ask("Clean \(bytes(tickedSize))?", text.joined(separator: "\n"), "Clean") else { return }
-        scanning = "Cleaning…"
+        message = nil
+        question = text.joined(separator: " ")
+    }
+
+    func clean() {
+        let picked = picked, total = tickedSize
+        question = nil
+        cleaning = ("", 0, total)
         Task.detached(priority: .userInitiated) {
-            var done: Int64 = 0, skipped: [String] = []
+            var done: Int64 = 0, skipped: [String] = [], seen: Int64 = 0
             for (c, list) in picked {
-                let r = Scanner.clean(list, in: c)
+                let r = Scanner.clean(list, in: c) { item in
+                    let before = seen
+                    seen += item.size
+                    Task { @MainActor in if self.cleaning != nil { self.cleaning = (item.name, before, total) } }
+                }
                 done += r.done; skipped += r.skipped
                 await MainActor.run {
                     // One file can be listed as both large and duplicate.
@@ -108,8 +123,8 @@ import SwiftUI
             }
             let (total, left) = (done, skipped)
             await MainActor.run {
-                self.scanning = nil; self.disk = .read()
-                self.message = "Cleaned \(bytes(total))" + (left.isEmpty ? "" : ". Skipped \(left.count): " + left.prefix(3).joined(separator: ", "))
+                self.cleaning = nil; self.disk = .read()
+                self.message = "Cleaned \(bytes(total)). \(bytes(self.disk.free)) free now" + (left.isEmpty ? "" : ". Skipped \(left.count): " + left.prefix(3).joined(separator: ", "))
             }
         }
     }
