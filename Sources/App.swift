@@ -157,7 +157,7 @@ import SwiftUI
         item.button?.action = #selector(toggle)
         item.button?.target = self
         item.button?.imagePosition = .imageLeading
-        item.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         popover.behavior = .transient
         popover.delegate = self
         model.onTick = { [unowned self] in
@@ -166,26 +166,31 @@ import SwiftUI
             item.button?.image = ring(f)
         }
         model.start()
+        if CommandLine.arguments.contains("--open") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggle() } }
     }
 
     @objc func toggle() {
         if popover.isShown { return popover.performClose(nil) }
         guard let b = item.button else { return }
-        if popover.contentViewController == nil { popover.contentViewController = NSHostingController(rootView: Panel(m: model)) }
-        model.visible = true
+        model.visible = true            // loads the app list first, so the panel opens at its full size
+        let room = (b.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let host = NSHostingController(rootView: Panel(m: model, maxHeight: room - 30))
+        host.sizingOptions = .preferredContentSize
+        host.view.layoutSubtreeIfNeeded()
+        popover.contentViewController = host
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
-    func popoverDidClose(_ n: Notification) { model.visible = false }
+    func popoverDidClose(_ n: Notification) { model.visible = false; popover.contentViewController = nil }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { toggle(); return false }
 
     private func ring(_ f: Double) -> NSImage {
-        let img = NSImage(size: NSSize(width: 15, height: 15), flipped: false) { r in
+        let img = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { r in
             let c = NSPoint(x: r.midX, y: r.midY)
             for (alpha, part) in [(0.3, 1.0), (1.0, f)] {
                 let p = NSBezierPath()
-                p.appendArc(withCenter: c, radius: 5.5, startAngle: 90, endAngle: 90 - 360 * min(part, 0.9999), clockwise: true)
-                p.lineWidth = 2.5
+                p.appendArc(withCenter: c, radius: 6.25, startAngle: 90, endAngle: 90 - 360 * min(part, 0.9999), clockwise: true)
+                p.lineWidth = 3
                 NSColor.black.withAlphaComponent(alpha).setStroke(); p.stroke()
             }
             return true
@@ -257,47 +262,19 @@ import SwiftUI
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        drawRaccoon()
+        // Apple's icon grid: an 824 point rounded tile with a soft shadow, inside 1024.
+        let tile = NSRect(x: 100, y: 100, width: 824, height: 824)
+        let shape = NSBezierPath(cgPath: RoundedRectangle(cornerRadius: 185, style: .continuous).path(in: tile).cgPath)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.3); shadow.shadowBlurRadius = 24; shadow.shadowOffset = NSSize(width: 0, height: -10)
+        shadow.set(); NSColor.black.setFill(); shape.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
+        NSImage(contentsOf: Bundle.main.url(forResource: "raccoon", withExtension: "jpg")!)?.draw(in: tile)
+        NSGraphicsContext.restoreGraphicsState()
         NSGraphicsContext.current?.flushGraphics()
         writePNG(rep, path)
-    }
-
-    /// The app icon, drawn in code so the repository holds no image files.
-    static func drawRaccoon() {
-        func oval(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: NSColor, turn: CGFloat = 0) {
-            let p = NSBezierPath(ovalIn: NSRect(x: -w / 2, y: -h / 2, width: w, height: h)), t = NSAffineTransform()
-            t.translateX(by: x, yBy: y); t.rotate(byDegrees: turn); p.transform(using: t as AffineTransform)
-            c.setFill(); p.fill()
-        }
-        func color(_ hex: Int) -> NSColor {
-            NSColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
-        }
-        let fur = color(0x8E96A3), dark = color(0x2B2F38), light = color(0xF4F5F7)
-        let tile = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
-        color(0x7FD6C2).setFill(); tile.fill()
-        tile.addClip()
-        for side in [-1.0, 1.0] {                               // ears
-            oval(512 + side * 205, 690, 200, 230, fur, turn: side * -28)
-            oval(512 + side * 205, 685, 110, 140, dark, turn: side * -28)
-        }
-        oval(512, 500, 620, 500, fur)                           // head
-        for side in [-1.0, 1.0] {                               // brows, mask, eyes
-            oval(512 + side * 165, 545, 300, 215, light, turn: side * -22)
-            oval(512 + side * 160, 505, 270, 185, dark, turn: side * -28)
-            oval(512 + side * 135, 520, 92, 100, light)
-            oval(512 + side * 130, 516, 62, 72, dark)
-            oval(512 + side * 130 + 14, 536, 22, 22, light)
-        }
-        oval(512, 390, 260, 190, light)                         // snout
-        oval(512, 435, 92, 66, dark)
-        let smile = NSBezierPath()
-        smile.move(to: NSPoint(x: 452, y: 368)); smile.curve(to: NSPoint(x: 512, y: 372), controlPoint1: NSPoint(x: 465, y: 335), controlPoint2: NSPoint(x: 505, y: 335))
-        smile.curve(to: NSPoint(x: 572, y: 368), controlPoint1: NSPoint(x: 519, y: 335), controlPoint2: NSPoint(x: 559, y: 335))
-        smile.lineWidth = 14; smile.lineCapStyle = .round; dark.setStroke(); smile.stroke()
-        oval(512, 130, 700, 170, .white)
-        for (x, y, r) in [(235.0, 230.0, 95.0), (330, 175, 120), (450, 200, 85), (560, 165, 110), (690, 200, 100), (795, 225, 90)] {
-            oval(x, y, r * 2, r * 2, .white)                    // soap bubbles
-            oval(x - r * 0.3, y + r * 0.35, r * 0.4, r * 0.28, color(0xCFF1E9), turn: 35)
-        }
     }
 }
