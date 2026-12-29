@@ -147,7 +147,8 @@ struct Processes {
         let path = String(cString: buf)
         // Outermost bundle, so "Foo.app/…/Foo Helper.app/…" counts towards Foo.
         if let r = path.range(of: ".app/") { return String(path[..<r.lowerBound]) + ".app" }
-        return path
+        // Browsers can run from a renamed copy of themselves, so ask the system which app it is.
+        return NSRunningApplication(processIdentifier: pid)?.bundleURL?.path ?? path
     }
 }
 
