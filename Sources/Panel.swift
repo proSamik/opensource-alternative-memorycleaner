@@ -223,11 +223,11 @@ struct AppRow: View {
                 Button("Quit") { m.quit(app) }.controlSize(.mini)
                 Button("Force") { m.quit(app, force: true) }.controlSize(.mini)
             }
-            Text("\(Int(app.cpu * 100))%").foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+            Text(app.cpu > 0 && app.cpu < 0.01 ? "<1% CPU" : "\(Int(app.cpu * 100))% CPU").foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
             Text(bytes(app.memory, memory: true)).frame(width: 66, alignment: .trailing)
         }
         .font(.callout.monospacedDigit()).frame(height: 18).contentShape(Rectangle()).onHover { hover = $0 }
-        .help("\(app.pids.count) process\(app.pids.count == 1 ? "" : "es")")
+        .help("\(app.pids.count) process\(app.pids.count == 1 ? "" : "es"). 100% CPU is one full core.")
     }
 }
 
