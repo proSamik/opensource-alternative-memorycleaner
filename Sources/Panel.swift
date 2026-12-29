@@ -8,18 +8,17 @@ struct Panel: View {
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var height: CGFloat = 700
     var maxHeight: CGFloat = .infinity
+    var resized: (CGFloat) -> Void = { _ in }
 
     /// As tall as its content, and scrolls when that would not fit on the screen.
     var body: some View {
         ScrollView {
             content.background(GeometryReader { g in
-                Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h }
+                Color.clear.onAppear { height = g.size.height; resized(height) }.onChange(of: g.size.height) { _, h in height = h; resized(h) }
             })
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 370, height: min(height, maxHeight))
-        // Solid, also behind the arrow, so the text is readable over any wallpaper or window.
-        .background(Color(nsColor: .windowBackgroundColor).padding(-80))
     }
 
     private var content: some View {
@@ -72,6 +71,29 @@ struct Panel: View {
                 do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
                 catch { m.message = error.localizedDescription; login = SMAppService.mainApp.status == .enabled }
             }
+            Divider()
+            Picker("Open as", selection: m.$window) { Text("Menu").tag(false); Text("Window").tag(true) }.pickerStyle(.segmented)
+                .onChange(of: m.window) { m.onLayout() }
+            if m.window {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading) { Text("Position"); Text("Or drag the window anywhere").font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+                        ForEach(0..<3) { row in
+                            GridRow { ForEach(0..<3) { col in
+                                let i = row * 3 + col
+                                Button { m.position = i; m.onLayout() } label: {
+                                    RoundedRectangle(cornerRadius: 3).fill(m.position == i ? Color.accentColor : .gray.opacity(0.35)).frame(width: 30, height: 18)
+                                }.buttonStyle(.plain).accessibilityLabel(["Top", "Middle", "Bottom"][row] + " " + ["left", "centre", "right"][col])
+                            } }
+                        }
+                    }
+                }
+                Toggle("Keep window in front", isOn: m.$inFront).onChange(of: m.inFront) { m.onLayout() }
+            }
+            Toggle("Show live widget on the desktop", isOn: m.$widget).onChange(of: m.widget) { m.onLayout() }
+            if m.widget { Toggle("Keep widget in front of windows", isOn: m.$widgetInFront).onChange(of: m.widgetInFront) { m.onLayout() } }
+            Divider()
             HStack {
                 Button("Full Disk Access…") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
@@ -203,7 +225,6 @@ struct Panel: View {
     }
 
     private func mb(_ n: Int64) -> String { bytes(n, memory: true) }
-    private func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
     private func title(_ t: String, _ f: Double) -> some View {
         HStack(spacing: 6) {
             Text(t).font(.headline)
@@ -217,6 +238,33 @@ struct Panel: View {
     }
     private func card<V: View>(@ViewBuilder _ v: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 7, content: v).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
+
+/// Three rings that follow the menu bar numbers.
+struct Widget: View {
+    @ObservedObject var m: Model
+    var body: some View {
+        HStack(spacing: 14) {
+            ring("Memory", m.mem.fraction, bytes(m.mem.free, memory: true) + " free")
+            ring("CPU", m.cpu.total, "\(m.cpu.cores.count) cores")
+            ring("Disk", m.disk.fraction, bytes(m.disk.free) + " free")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor)).clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+    private func ring(_ name: String, _ f: Double, _ note: String) -> some View {
+        VStack(spacing: 3) {
+            ZStack {
+                Circle().stroke(.quaternary, lineWidth: 6)
+                Circle().trim(from: 0, to: min(max(f, 0), 1)).stroke(color(f), style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+                Text("\(Int((f * 100).rounded()))%").font(.system(size: 13, weight: .bold).monospacedDigit())
+            }.frame(width: 52, height: 52).padding(.bottom, 2)
+            Text(name).font(.caption.bold())
+            Text(note).font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }.frame(width: 72).accessibilityElement(children: .combine)
     }
 }
 
