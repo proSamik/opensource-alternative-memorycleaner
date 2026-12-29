@@ -36,6 +36,9 @@ let dups = Scanner.duplicates(Scanner.userFiles())
 check(dups.contains { $0.name == "copy.bin" }, "finds a real duplicate")
 check(!dups.contains { ["nearly.bin", "clone.bin", "hardlink.bin"].contains($0.name) }, "ignores near matches, clones and hard links")
 
+let running = ["com.google.Chrome", "Google Chrome", "ai.perplexity.comet", "Comet"]
+check(["com.google.Chrome", "Google", "Comet", "com.google.Chrome.helper"].allSatisfy { Scanner.belongs($0, to: running) }, "recognises caches of running apps")
+check(!["com.example.app", "Slack", "com"].contains { Scanner.belongs($0, to: running) }, "does not mistake other caches for them")
 let junk = Scanner.junk()
 check(junk.contains { $0.name == "com.example.app" && $0.ticked }, "finds app caches")
 check(!junk.contains { $0.name.hasPrefix("com.apple.") }, "leaves Apple caches alone")
