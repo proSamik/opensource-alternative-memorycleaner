@@ -6,8 +6,21 @@ struct Panel: View {
     @State private var open: Category?
     @State private var settings = false
     @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var height: CGFloat = 700
+    var maxHeight: CGFloat = .infinity
 
+    /// As tall as its content, and scrolls when that would not fit on the screen.
     var body: some View {
+        ScrollView {
+            content.background(GeometryReader { g in
+                Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h }
+            })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 370, height: min(height, maxHeight))
+    }
+
+    private var content: some View {
         VStack(spacing: 10) {
             header
             if settings { settingsView }
