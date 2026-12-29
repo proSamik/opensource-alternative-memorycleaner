@@ -1,0 +1,26 @@
+#!/bin/zsh
+# Builds the app into build/. Needs only the Xcode command line tools.
+# Set SIGN_ID to choose a certificate; otherwise your first one is used, or an ad-hoc signature.
+set -e
+cd "${0:A:h}"
+NAME=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" Info.plist)
+APP="build/$NAME.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
+swiftc -O -wmo -swift-version 5 -target "$(uname -m)-apple-macos14.4" -parse-as-library Sources/*.swift -o "$APP/Contents/MacOS/$NAME"
+strip -x "$APP/Contents/MacOS/$NAME"
+cp Info.plist "$APP/Contents/"
+if [[ ! -f build/AppIcon.icns ]]; then      # drawn once; run "rm -r build" to redraw it
+"$APP/Contents/MacOS/$NAME" --icon build/icon.png
+for s in 16 32 128 256 512; do
+  sips -z $s $s build/icon.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null
+  sips -z $((s*2)) $((s*2)) build/icon.png --out build/icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+done
+iconutil -c icns build/icon.iconset -o build/AppIcon.icns
+fi
+cp build/AppIcon.icns "$APP/Contents/Resources/"
+# A real certificate keeps macOS permissions between rebuilds; an ad-hoc signature asks again each time.
+ID=${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development|Developer ID Application/ {print $2; exit}')}
+ENT=(); [[ -f App.entitlements ]] && ENT=(--entitlements App.entitlements)
+codesign --force --options runtime $ENT --sign "${ID:--}" "$APP"
+echo "Built $PWD/$APP"
