@@ -66,13 +66,22 @@ import SwiftUI
         try? p.run()
     }
 
-    func scan() {
+    /// After a clean the lists are read again with nothing ticked, so what is left cannot be cleaned by accident.
+    func scan(afterCleaning: Bool = false) {
         guard scanning == nil else { return }
-        scanning = "Scanning…"; message = nil
+        scanning = "Scanning…"
+        if !afterCleaning { message = nil }
         Task.detached(priority: .userInitiated) {
             let start = Date()
             func set(_ c: Category, _ v: [Item], _ next: String?) async {
-                await MainActor.run { self.items[c] = v; self.scanning = next }
+                await MainActor.run {
+                    var v = v
+                    if afterCleaning {
+                        let ticked = Set((self.items[c] ?? []).filter(\.ticked).map(\.path))      // ticked while scanning
+                        for i in v.indices { v[i].ticked = ticked.contains(v[i].path) }
+                    }
+                    self.items[c] = v; self.scanning = next
+                }
             }
             await set(.junk, Scanner.junk(), "Measuring applications…")
             await set(.apps, Scanner.applications(), "Looking for large files…")
@@ -80,7 +89,7 @@ import SwiftUI
             await set(.large, Scanner.large(files), "Comparing duplicates…")
             await set(.duplicates, Scanner.duplicates(files), nil)
             let s = Int(Date().timeIntervalSince(start).rounded())
-            await MainActor.run { self.message = String(format: "Scan finished in %02d:%02d", s / 60, s % 60) }
+            await MainActor.run { self.disk = .read(); if !afterCleaning { self.message = String(format: "Scan finished in %02d:%02d", s / 60, s % 60) } }
         }
     }
 
@@ -125,6 +134,8 @@ import SwiftUI
             await MainActor.run {
                 self.cleaning = nil; self.disk = .read()
                 self.message = "Cleaned \(bytes(total)). \(bytes(self.disk.free)) free now" + (left.isEmpty ? "" : ". Skipped \(left.count): " + left.prefix(3).joined(separator: ", "))
+                for k in Category.allCases { for i in (self.items[k] ?? []).indices { self.items[k]?[i].ticked = false } }
+                self.scan(afterCleaning: true)
             }
         }
     }
