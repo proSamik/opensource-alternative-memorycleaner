@@ -39,7 +39,7 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 ## Features
 
 - **Memory:** app, wired, compressed, cached and free memory, plus swap
-- **Stays open:** click the menu bar icon to open the panel, and again to close it
+- **Out of your way:** click the menu bar icon to open or close the panel. It never takes the keyboard from the app you are in, and it goes away when you type or double click somewhere else. A single click leaves it open, and in window mode it always stays
 - **Menu or window:** open it under the icon, or as a window in nine positions or wherever you drag it, in front of other windows if you like
 - **Live widget:** memory, CPU and disk on the desktop, updated every 2 seconds. It is drawn by the app, because macOS refreshes widgets from the widget gallery only now and then
 
@@ -72,8 +72,9 @@ Measured on a MacBook Air M2 with 24 GB of memory:
 
 | | |
 | --- | --- |
-| Memory, panel closed | about 13 MB |
-| Memory, panel open | about 35 MB |
+| Memory, after launch | about 11 MB |
+| Memory, panel open | 30 to 40 MB |
+| Memory, panel closed again | about 30 MB |
 | App size | 2.3 MB |
 | Full storage scan | about 8 seconds, on a 494 GB disk |
 
