@@ -39,7 +39,7 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 ## Features
 
 - **Memory:** app, wired, compressed, cached and free memory, plus swap
-- **Heavy apps:** each app's helper processes are added together, sorted by memory or CPU, with Quit and Force buttons on hover
+- **Heavy apps:** each app's helper processes are added together, sorted by memory or CPU, in a list that scrolls. Click an app to get its Quit and Force buttons
 - **Free Up Memory:** one click, or automatic above a level you choose
 - **CPU:** load for every core, and load average
 - **Disk:** finds junk, duplicates, large and old files, and app sizes
