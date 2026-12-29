@@ -115,11 +115,13 @@ enum Scanner {
     /// Only things that apps rebuild by themselves. App caches and logs are ticked; the rest is opt-in.
     static func junk() -> [Item] {
         var rows: [(path: String, name: String, detail: String, ticked: Bool)] = []
+        let running = runningNames()
         for (dir, label) in [("Library/Caches", "App cache"), ("Library/Logs", "Logs")] {
             for p in children("\(home)/\(dir)") where isDir(p) {
                 let name = (p as NSString).lastPathComponent
                 if name.hasPrefix("com.apple.") || name == "CloudKit" || devCaches.contains(name) { continue }
-                rows.append((p, name, label, true))
+                let open = belongs(name, to: running)
+                rows.append((p, name, open ? label + ", quit the app to clean it" : label, !open))
             }
         }
         for (path, name) in [("Library/Developer/Xcode/DerivedData", "Xcode DerivedData"),
@@ -223,6 +225,11 @@ enum Scanner {
         return "\(f.length)-" + hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    static func runningNames() -> [String] {
+        NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
+            .flatMap { [$0.bundleIdentifier, $0.localizedName].compactMap { $0 } }
+    }
+
     /// Whether a cache folder is used by one of these apps. Folders are named after the bundle ID ("com.google.Chrome"),
     /// a part of it ("Google"), or the app itself ("Comet").
     static func belongs(_ folder: String, to apps: [String]) -> Bool {
@@ -235,8 +242,7 @@ enum Scanner {
 
     /// Junk is deleted for good, everything else goes to the Trash. Returns bytes handled and what was skipped.
     static func clean(_ items: [Item], in category: Category, progress: (Item) -> Void = { _ in }) -> (done: Int64, cleaned: Set<String>, skipped: [String]) {
-        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
-            .flatMap { [$0.bundleIdentifier, $0.localizedName].compactMap { $0 } }
+        let running = runningNames()
         let runningPaths = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path })
         var done: Int64 = 0, cleaned: Set<String> = [], skipped: [String] = []
         for item in items {
