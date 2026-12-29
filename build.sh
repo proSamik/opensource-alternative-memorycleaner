@@ -10,7 +10,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 swiftc -O -wmo -swift-version 5 -target "$(uname -m)-apple-macos14.4" -parse-as-library Sources/*.swift -o "$APP/Contents/MacOS/$NAME"
 strip -x "$APP/Contents/MacOS/$NAME"
 cp Info.plist "$APP/Contents/"
-if [[ ! -f build/AppIcon.icns ]]; then      # drawn once; run "rm -r build" to redraw it
+cp Resources/*.jpg "$APP/Contents/Resources/"
+if [[ build/AppIcon.icns -ot "$(command ls -t Resources/*.jpg | head -1)" ]]; then      # only when the artwork changed
 "$APP/Contents/MacOS/$NAME" --icon build/icon.png
 for s in 16 32 128 256 512; do
   sips -z $s $s build/icon.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null
