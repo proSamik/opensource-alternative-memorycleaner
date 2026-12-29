@@ -188,15 +188,15 @@ import SwiftUI
     }
 }
 
-/// A borderless window that shows SwiftUI content and takes clicks without bringing the app to the front.
+/// A borderless window that shows SwiftUI content and takes clicks, but never the keyboard: typing stays in the app in use.
 final class FloatPanel: NSPanel {
     private final class Host<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } }
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { false }
     init<V: View>(_ view: V, size: NSSize) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false; hidesOnDeactivate = false
         backgroundColor = .clear; isOpaque = false; hasShadow = true
-        let host = Host(rootView: view)
+        let host = Host(rootView: view.environment(\.controlActiveState, .key))      // without this the buttons look switched off
         host.sizingOptions = []
         contentView = host
     }
@@ -207,6 +207,7 @@ final class FloatPanel: NSPanel {
     var item: NSStatusItem!
     var panel: FloatPanel?, widget: FloatPanel?
     private var height: CGFloat = 700, placing = false
+    private var clicks: Any?, typing: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -219,7 +220,7 @@ final class FloatPanel: NSPanel {
             item.button?.title = " \(Int((f * 100).rounded()))%"
             item.button?.image = ring(f)
         }
-        model.onLayout = { [unowned self] in place(); updateWidget() }
+        model.onLayout = { [unowned self] in place(); updateWidget(); watchOutside() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.onLayout() }
         }
@@ -229,18 +230,47 @@ final class FloatPanel: NSPanel {
         if CommandLine.arguments.contains("--open") || model.window && model.wasOpen { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.show() } }
     }
 
-    /// Only the menu bar icon closes the panel.
+    /// The menu bar icon opens and closes the panel.
     @objc func toggle() {
-        guard let w = panel else { return show() }
+        guard let w = panel, w.isVisible else { return show() }
         if !w.occlusionState.contains(.visible) { return show() }        // covered by other windows, so bring it back
-        w.close(); panel = nil
+        hide()
+    }
+    /// The panel is kept for the next time, because memory grows with every new one.
+    private func hide() {
+        panel?.orderOut(nil)
         model.visible = false; model.pickedApp = nil; model.wasOpen = false
+        watchOutside()
+    }
+
+    /// Under the icon, the panel also goes away on a double click outside it or when you type in another app.
+    /// A single click leaves it open, and so does a shortcut. As a window it always stays.
+    private func watchOutside() {
+        if let c = clicks { NSEvent.removeMonitor(c); clicks = nil }
+        typing?.invalidate(); typing = nil
+        guard panel?.isVisible == true, !model.window else { return }
+        clicks = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+            if e.clickCount == 2 { MainActor.assumeIsolated { self?.hide() } }
+        }
+        // macOS only says how many keys were pressed, not which ones, so this needs no permission.
+        @Sendable nonisolated func count() -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) }
+        var seen = count(), last = Date.distantPast
+        typing = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            let now = count(), new = now &- seen
+            seen = now
+            guard new > 0 else { return }
+            let shortcut = !CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskControl])
+            MainActor.assumeIsolated {
+                if shortcut || NSApp.modalWindow != nil { return }
+                if new > 1 || Date().timeIntervalSince(last) < 1 { self?.hide() } else { last = Date() }
+            }
+        }
     }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { show(); return false }
 
     private func show() {
+        model.visible = true        // loads the app list first, so the panel opens at its full size
         if panel == nil {
-            model.visible = true        // loads the app list first, so the panel opens at its full size
             let w = FloatPanel(Panel(m: model, resized: { [weak self] h in self?.height = h; self?.place() })
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background(Color(nsColor: .windowBackgroundColor)).clipShape(RoundedRectangle(cornerRadius: 12)), size: NSSize(width: 370, height: height))
@@ -251,7 +281,8 @@ final class FloatPanel: NSPanel {
         }
         model.wasOpen = true
         place()
-        panel?.makeKeyAndOrderFront(nil)
+        panel?.orderFrontRegardless()
+        watchOutside()
     }
 
     /// Under the menu bar icon, or as a window in one of nine positions or wherever it was dragged.
