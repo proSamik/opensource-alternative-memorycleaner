@@ -26,7 +26,7 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 <table>
   <tr>
     <td align="center" valign="top"><img src="docs/images/panel.png" height="460" alt="The panel: memory split by type, the heaviest apps, load for every CPU core, and disk use"><br><sub>Memory, CPU and disk at a glance</sub></td>
-    <td align="center" valign="top"><img src="docs/images/scan.png" height="460" alt="Scan results with Junk Files open: app caches are ticked, developer caches are not"><br><sub>Scan: choose what to clean</sub></td>
+    <td align="center" valign="top"><img src="docs/images/scan.png" height="460" alt="Scan results with Junk Files open: app caches are selected, developer caches are not"><br><sub>Scan: choose what to clean</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/images/confirm.png" height="460" alt="The panel asks before cleaning and says that junk is deleted for good"><br><sub>Nothing is removed before you confirm</sub></td>
@@ -95,11 +95,11 @@ Measured on a MacBook Air M2 with 24 GB of memory:
 ## What gets deleted
 
 - Nothing is removed before you confirm.
-- App caches and logs are deleted for good. They are ticked by default. Apple's own caches and the caches of running apps are skipped. Running apps are matched by bundle ID and name, so quit an app first if its cache folder is called something else.
-- Developer caches and the Trash are listed but not ticked.
+- App caches and logs are deleted for good. They are selected after a scan, and each list shows how much of it is selected. After a clean, nothing is selected. Apple's own caches and the caches of running apps are skipped. Running apps are matched by bundle ID and name, so quit an app first if its cache folder is called something else.
+- Developer caches and the Trash are listed but not selected.
 - Duplicates, large files and apps go to the Trash. Each duplicate is compared with its original again first.
 
-A duplicate inside a project folder may still be needed by that project, so look at the path before you tick it.
+A duplicate inside a project folder may still be needed by that project, so look at the path before you select it.
 
 ## Command line
 
