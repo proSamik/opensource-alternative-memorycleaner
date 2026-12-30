@@ -73,7 +73,7 @@ Measured on a MacBook Air M2 with 24 GB of memory:
 
 | | |
 | --- | --- |
-| Memory, after launch | about 11 MB |
+| Memory, after launch | about 12 MB |
 | Memory, panel open | 30 to 40 MB |
 | Memory, panel closed again | about 30 MB |
 | App size | 2.3 MB |
