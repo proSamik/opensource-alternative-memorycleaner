@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import SwiftUI
 
 // Live numbers straight from the kernel: the same sources htop, df and Activity Monitor use.
 
@@ -157,3 +158,4 @@ func loadAverage() -> [Double] { var l = [0.0, 0, 0]; getloadavg(&l, 3); return 
 func bytes(_ n: Int64, memory: Bool = false) -> String {
     ByteCountFormatter.string(fromByteCount: n, countStyle: memory ? .memory : .file)
 }
+func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
