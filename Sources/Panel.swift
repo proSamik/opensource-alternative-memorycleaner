@@ -140,7 +140,9 @@ struct Panel: View {
     private var cpu: some View {
         card {
             title("CPU", m.cpu.total)
-            HStack(alignment: .bottom, spacing: 4) {
+            // At most 12 in a row, so the numbers stay readable on Macs with more cores.
+            let n = m.cpu.cores.count, rows = max(1, (n + 11) / 12), perRow = max(1, (n + rows - 1) / rows)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: perRow), spacing: 6) {
                 ForEach(Array(m.cpu.cores.enumerated()), id: \.offset) { i, load in
                     VStack(spacing: 2) {
                         GeometryReader { g in
@@ -148,7 +150,7 @@ struct Panel: View {
                                 RoundedRectangle(cornerRadius: 3).fill(.quaternary)
                                 RoundedRectangle(cornerRadius: 3).fill(color(load)).frame(height: max(2, g.size.height * load))
                             }
-                        }.frame(height: 30)
+                        }.frame(height: rows == 1 ? 30 : 22)
                         Text("\(Int(load * 100))").font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary)
                     }.accessibilityLabel("Core \(i + 1), \(Int(load * 100)) percent")
                 }
