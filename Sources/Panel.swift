@@ -91,8 +91,7 @@ struct Panel: View {
                 }
                 Toggle("Keep window in front", isOn: m.$inFront).onChange(of: m.inFront) { m.onLayout() }
             }
-            Toggle("Show live widget on the desktop", isOn: m.$widget).onChange(of: m.widget) { m.onLayout() }
-            if m.widget { Toggle("Keep widget in front of windows", isOn: m.$widgetInFront).onChange(of: m.widgetInFront) { m.onLayout() } }
+            Text("Widget: right-click the desktop, choose Edit Widgets and search for Raccoon.").font(.caption).foregroundStyle(.secondary)
             Divider()
             HStack {
                 Button("Full Disk Access…") {
@@ -238,33 +237,6 @@ struct Panel: View {
     }
     private func card<V: View>(@ViewBuilder _ v: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 7, content: v).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
-    }
-}
-
-func color(_ f: Double) -> Color { f >= 0.85 ? .red : f >= 0.7 ? .orange : .green }
-
-/// Three rings that follow the menu bar numbers.
-struct Widget: View {
-    @ObservedObject var m: Model
-    var body: some View {
-        HStack(spacing: 14) {
-            ring("Memory", m.mem.fraction, bytes(m.mem.free, memory: true) + " free")
-            ring("CPU", m.cpu.total, "\(m.cpu.cores.count) cores")
-            ring("Disk", m.disk.fraction, bytes(m.disk.free) + " free")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor)).clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-    private func ring(_ name: String, _ f: Double, _ note: String) -> some View {
-        VStack(spacing: 3) {
-            ZStack {
-                Circle().stroke(.quaternary, lineWidth: 6)
-                Circle().trim(from: 0, to: min(max(f, 0), 1)).stroke(color(f), style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(Int((f * 100).rounded()))%").font(.system(size: 13, weight: .bold).monospacedDigit())
-            }.frame(width: 52, height: 52).padding(.bottom, 2)
-            Text(name).font(.caption.bold())
-            Text(note).font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-        }.frame(width: 72).accessibilityElement(children: .combine)
     }
 }
 
