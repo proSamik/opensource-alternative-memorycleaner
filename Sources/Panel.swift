@@ -169,9 +169,17 @@ struct Panel: View {
                         HStack {
                             Image(systemName: open == c ? "chevron.down" : "chevron.right").font(.caption).frame(width: 12)
                             Circle().fill(c.color).frame(width: 8, height: 8)
-                            Text(c.rawValue)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(c.rawValue)
+                                Text(c.about).font(.caption2).foregroundStyle(.secondary)
+                            }
                             Spacer()
-                            Text(bytes(m.size(c))).monospacedDigit()
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text(bytes(m.size(c))).monospacedDigit()
+                                if m.size(c, ticked: true) > 0 {
+                                    Text("\(bytes(m.size(c, ticked: true))) selected").font(.caption2.monospacedDigit()).foregroundStyle(Color.accentColor)
+                                }
+                            }
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     if open == c { rows(c, list) }
@@ -188,14 +196,25 @@ struct Panel: View {
                     Button { m.question = nil } label: { Text("Cancel").frame(maxWidth: .infinity).padding(.vertical, 3) }
                     Button { m.clean() } label: { Text("Clean").frame(maxWidth: .infinity).padding(.vertical, 3) }.buttonStyle(.borderedProminent).tint(.red)
                 }
-            } else { HStack {
-                Button { m.scan() } label: { Text(m.scanning ?? (m.items.isEmpty ? "Scan Storage" : "Scan Again")).frame(maxWidth: .infinity).padding(.vertical, 3) }
-                    .disabled(m.scanning != nil)
-                if !m.items.isEmpty {
-                    Button { m.askToClean() } label: { Text(m.tickedSize == 0 ? "Nothing Ticked" : "Free Up \(bytes(m.tickedSize))").frame(maxWidth: .infinity).padding(.vertical, 3) }
-                        .buttonStyle(.borderedProminent).disabled(m.tickedSize == 0 || m.scanning != nil)
+            } else if m.items.isEmpty && m.scanning == nil {
+                Text("Finds junk, duplicates, apps and large files. Nothing is removed until you confirm.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button { m.scan() } label: { Text("Scan Storage").frame(maxWidth: .infinity).padding(.vertical, 3) }.buttonStyle(.borderedProminent)
+            } else {
+                // The clean button is only there when something is selected.
+                HStack {
+                    if let s = m.scanning { ProgressView().controlSize(.mini); Text(s) }
+                    else {
+                        Text(m.tickedSize == 0 ? "Open a list to select what to remove" : "Only selected items are removed")
+                        Spacer()
+                        Button("Scan Again") { m.scan() }.controlSize(.small)
+                    }
+                }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 20)
+                if m.tickedSize > 0 {
+                    Button { m.askToClean() } label: { Text("Clean \(bytes(m.tickedSize))…").frame(maxWidth: .infinity).padding(.vertical, 3) }
+                        .buttonStyle(.borderedProminent).disabled(m.scanning != nil)
                 }
-            } }
+            }
         }
     }
     private var known: Int64 { Category.allCases.reduce(0) { $0 + m.size($1) } }
@@ -206,13 +225,11 @@ struct Panel: View {
                 if list.isEmpty { Text("Nothing found").font(.caption).foregroundStyle(.secondary) }
                 ForEach(list) { i in
                     HStack {
-                        Toggle(i.name, isOn: Binding(get: { i.ticked }, set: { on in
-                            if let n = m.items[c]?.firstIndex(where: { $0.path == i.path }) { m.items[c]?[n].ticked = on }
-                        })).labelsHidden().toggleStyle(.checkbox).disabled(m.cleaning != nil || m.question != nil)
+                        Toggle(i.name, isOn: Binding(get: { i.ticked }, set: { select(i, in: c, $0) })).labelsHidden().toggleStyle(.checkbox).disabled(m.cleaning != nil || m.question != nil)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(i.name).lineLimit(1).truncationMode(.middle)
                             Text(i.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        }
+                        }.contentShape(Rectangle()).onTapGesture { if m.cleaning == nil && m.question == nil { select(i, in: c, !i.ticked) } }
                         Spacer()
                         Text(bytes(i.size)).font(.caption.monospacedDigit())
                         Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.path)]) }
@@ -223,6 +240,9 @@ struct Panel: View {
         }.frame(height: 170)
     }
 
+    private func select(_ i: Item, in c: Category, _ on: Bool) {
+        if let n = m.items[c]?.firstIndex(where: { $0.path == i.path }) { m.items[c]?[n].ticked = on }
+    }
     private func mb(_ n: Int64) -> String { bytes(n, memory: true) }
     private func title(_ t: String, _ f: Double) -> some View {
         HStack(spacing: 6) {
@@ -284,4 +304,12 @@ struct StackBar: View {
 
 extension Category {
     var color: Color { switch self { case .junk: .blue; case .duplicates: .purple; case .apps: .orange; case .large: .yellow } }
+    var about: String {
+        switch self {
+        case .junk: "Caches, logs and the Trash"
+        case .duplicates: "Extra copies of the same file"
+        case .apps: "Apps you could uninstall"
+        case .large: "Big files, or unused for a year"
+        }
+    }
 }
