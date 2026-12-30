@@ -23,9 +23,9 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 
 ## Demo
 
-<a href="docs/demo.mp4"><img src="docs/images/demo.jpg" alt="Play the demo video"></a>
+<a href="https://www.youtube.com/watch?v=NxMVfLK5al4"><img src="docs/images/demo.jpg" alt="Play the demo video"></a>
 
-<p align="center"><sub>Click to play (00:34)</sub></p>
+<p align="center"><sub>Click to play on YouTube (00:34)</sub></p>
 
 ## Screenshots
 
