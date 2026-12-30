@@ -1,6 +1,7 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
+import WidgetKit
 
 @MainActor final class Model: ObservableObject {
     @Published var mem = Memory.read()
@@ -23,13 +24,10 @@ import SwiftUI
     @AppStorage("corner") var corner = ""
     @AppStorage("inFront") var inFront = true
     @AppStorage("wasOpen") var wasOpen = false
-    @AppStorage("widget") var widget = false
-    @AppStorage("widgetInFront") var widgetInFront = false
-    @AppStorage("widgetCorner") var widgetCorner = ""
     var onTick: () -> Void = {}
     var onLayout: () -> Void = {}
     var visible = false { didSet { if visible { tick() } } }
-    private var processes = Processes(), lastFree = Date.distantPast, timer: Timer?
+    private var processes = Processes(), lastFree = Date.distantPast, timer: Timer?, widgetShows: [Int] = []
 
     func start() {
         cpu.sample()
@@ -47,8 +45,11 @@ import SwiftUI
             // The order stays put while an app is picked, so its Quit buttons never move away from the pointer.
             let place = pickedApp == nil ? [:] : Dictionary(uniqueKeysWithValues: apps.enumerated().map { ($1.id, $0) })
             apps = pickedApp == nil ? now : now.filter { place[$0.id] != nil }.sorted { place[$0.id]! < place[$1.id]! } + now.filter { place[$0.id] == nil }
-        } else if metric == "Disk" || widget { disk = .read() }
+        } else if metric == "Disk" { disk = .read() }
         if autoFree, mem.fraction * 100 >= threshold, cpu.total < 0.3, Date().timeIntervalSince(lastFree) > 600 { freeMemory() }
+        // Only when a number on the widget changed, because each update starts a little work in macOS.
+        let shown = [mem.fraction, cpu.total].map { Int(($0 * 100).rounded()) }
+        if shown != widgetShows { widgetShows = shown; WidgetCenter.shared.reloadAllTimelines() }
         onTick()
     }
 
@@ -205,7 +206,7 @@ final class FloatPanel: NSPanel {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = Model()
     var item: NSStatusItem!
-    var panel: FloatPanel?, widget: FloatPanel?
+    var panel: FloatPanel?
     private var height: CGFloat = 700, placing = false
     private var clicks: [Any] = [], typing: Timer?
 
@@ -220,12 +221,15 @@ final class FloatPanel: NSPanel {
             item.button?.title = " \(Int((f * 100).rounded()))%"
             item.button?.image = ring(f)
         }
-        model.onLayout = { [unowned self] in place(); updateWidget(); watchOutside() }
+        model.onLayout = { [unowned self] in place(); watchOutside() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.onLayout() }
         }
         model.start()
-        updateWidget()
+        // Opens at login unless you turn it off. Asked for once, and only from its final place, not from a disk image.
+        if !UserDefaults.standard.bool(forKey: "loginSet"), Bundle.main.bundlePath.hasPrefix("/Applications/") {
+            do { try SMAppService.mainApp.register(); UserDefaults.standard.set(true, forKey: "loginSet") } catch { NSLog("Open at login: \(error)") }
+        }
         // A window that was open when the app quit opens again.
         if CommandLine.arguments.contains("--open") || model.window && model.wasOpen { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.show() } }
     }
@@ -317,31 +321,8 @@ final class FloatPanel: NSPanel {
         return NSPoint(x: a.minX + (a.width - size.width) * CGFloat(i % 3) / 2, y: a.maxY - size.height - (a.height - size.height) * CGFloat(i / 3) / 2)
     }
 
-    /// The small live view on the desktop. It uses the numbers the menu bar already reads, so it costs almost nothing.
-    private func updateWidget() {
-        guard model.widget else { widget?.close(); widget = nil; return }
-        let size = NSSize(width: 270, height: 112)
-        if widget == nil {
-            let w = FloatPanel(Widget(m: model), size: size)
-            w.title = "Raccoon Cleaner Widget"
-            w.isMovableByWindowBackground = true
-            w.delegate = self
-            widget = w
-        }
-        guard let w = widget else { return }
-        w.level = model.widgetInFront ? .floating : NSWindow.Level(Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        let saved = NSRect(origin: NSPointFromString(model.widgetCorner), size: size)
-        let fits = model.widgetCorner != "" && NSScreen.screens.contains { $0.frame.contains(NSPoint(x: saved.midX, y: saved.midY)) }
-        placing = true
-        w.setFrame(NSRect(origin: fits ? saved.origin : grid(8, size, (NSScreen.main ?? NSScreen.screens[0]).visibleFrame), size: size), display: true)
-        placing = false
-        w.orderFrontRegardless()
-    }
-
     func windowDidMove(_ n: Notification) {
         guard !placing, let w = n.object as? NSWindow, w.isVisible else { return }
-        if w === widget { model.widgetCorner = NSStringFromPoint(w.frame.origin) }
         if w === panel, model.window { model.corner = NSStringFromPoint(NSPoint(x: w.frame.minX, y: w.frame.maxY)); model.position = -1 }
     }
     /// The app list is not read while other windows cover the panel.
