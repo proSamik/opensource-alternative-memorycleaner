@@ -41,14 +41,15 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 - **Memory:** app, wired, compressed, cached and free memory, plus swap
 - **Out of your way:** click the menu bar icon to open or close the panel. It never takes the keyboard from the app you are in, and it goes away when you type somewhere else or click outside it twice. In window mode it always stays
 - **Menu or window:** open it under the icon, or as a window in nine positions or wherever you drag it, in front of other windows if you like
-- **Live widget:** memory, CPU and disk on the desktop, updated every 2 seconds. It is drawn by the app, because macOS refreshes widgets from the widget gallery only now and then
+- **Desktop widget:** memory, CPU and disk in two sizes. Right-click the desktop, choose Edit Widgets and search for Raccoon, then drag it wherever you like
 
-  <img src="docs/images/widget.png" width="270" alt="The desktop widget: rings for memory, CPU and disk">
+  <img src="docs/images/widget.png" width="520" alt="The desktop widget in its small and medium sizes: rings for memory, CPU and disk">
 
 - **Heavy apps:** each app's helper processes are added together, sorted by memory or CPU, in a list that scrolls. Click an app to get its Quit and Force buttons
 - **Free Up Memory:** one click, or automatic above a level you choose
 - **CPU:** load for every core, and load average
 - **Disk:** finds junk, duplicates, large and old files, and app sizes
+- **Opens at login:** on by default, with a switch in the settings
 - **Tools menu:** opens [Mole](https://mole.fit) (`mo clean`, `mo optimize`, `mo purge`, `mo uninstall`, `mo analyze`) and `htop` in your terminal, if installed
 
 ## Install
