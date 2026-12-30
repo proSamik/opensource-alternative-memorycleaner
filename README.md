@@ -21,6 +21,12 @@
 
 See what is using your Mac's memory, CPU and disk from the menu bar, then free up memory and storage. It is a small native Swift app with no dependencies, no account and no network access of its own.
 
+## Demo
+
+<a href="docs/demo.mp4"><img src="docs/images/demo.jpg" alt="Play the demo video"></a>
+
+<p align="center"><sub>Click to play (00:34)</sub></p>
+
 ## Screenshots
 
 <table>
