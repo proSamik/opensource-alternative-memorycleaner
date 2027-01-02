@@ -71,6 +71,12 @@ struct Panel: View {
                 do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
                 catch { m.message = error.localizedDescription; login = SMAppService.mainApp.status == .enabled }
             }
+            HStack {
+                VStack(alignment: .leading) { Text("Move the icon"); Text("The notch hides icons from the left first").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Left End") { m.moveIcon(false) }
+                Button("Right End") { m.moveIcon(true) }
+            }.help("You can also hold ⌘ and drag the icon")
             Divider()
             Picker("Open as", selection: m.$window) { Text("Menu").tag(false); Text("Window").tag(true) }.pickerStyle(.segmented)
                 .onChange(of: m.window) { m.onLayout() }
@@ -207,8 +213,9 @@ struct Panel: View {
                 HStack {
                     if let s = m.scanning { ProgressView().controlSize(.mini); Text(s) }
                     else {
-                        Text(m.tickedSize == 0 ? "Open a list to select what to remove" : "Only selected items are removed")
+                        Text(m.tickedSize == 0 ? "Open a list to select" : "Only selected items are removed")
                         Spacer()
+                        Button("mo clean") { m.terminal("mo clean") }.controlSize(.small).help("Deep clean with Mole in Terminal")
                         Button("Scan Again") { m.scan() }.controlSize(.small)
                     }
                 }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 20)
