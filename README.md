@@ -56,7 +56,8 @@ See what is using your Mac's memory, CPU and disk from the menu bar, then free u
 - **CPU:** load for every core, and load average
 - **Disk:** finds junk, duplicates, large and old files, and app sizes
 - **Opens at login:** on by default, with a switch in the settings
-- **Tools menu:** opens [Mole](https://mole.fit) (`mo clean`, `mo optimize`, `mo purge`, `mo uninstall`, `mo analyze`) and `htop` in your terminal, if installed
+- **Tools menu:** opens [Mole](https://mole.fit) (`mo clean`, `mo optimize`, `mo purge`, `mo uninstall`, `mo analyze`) and `htop` in your terminal, if installed. `mo clean` also has a button next to **Scan Again**
+- **Icon position:** move the icon to either end of the menu bar, so the notch does not hide it
 
 ## Install
 
