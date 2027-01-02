@@ -26,6 +26,7 @@ import WidgetKit
     @AppStorage("wasOpen") var wasOpen = false
     var onTick: () -> Void = {}
     var onLayout: () -> Void = {}
+    var moveIcon: (_ right: Bool) -> Void = { _ in }
     var visible = false { didSet { if visible { tick() } } }
     private var processes = Processes(), lastFree = Date.distantPast, timer: Timer?, widgetShows: [Int] = []
 
@@ -211,11 +212,8 @@ final class FloatPanel: NSPanel {
     private var clicks: [Any] = [], typing: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.action = #selector(toggle)
-        item.button?.target = self
-        item.button?.imagePosition = .imageLeading
-        item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        makeIcon()
+        model.moveIcon = { [unowned self] in moveIcon(right: $0) }
         model.onTick = { [unowned self] in
             let f = model.fraction
             item.button?.title = " \(Int((f * 100).rounded()))%"
@@ -232,6 +230,23 @@ final class FloatPanel: NSPanel {
         }
         // A window that was open when the app quit opens again.
         if CommandLine.arguments.contains("--open") || model.window && model.wasOpen { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.show() } }
+    }
+
+    private func makeIcon() {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "icon"          // without a name macOS forgets where the icon was
+        item.button?.action = #selector(toggle)
+        item.button?.target = self
+        item.button?.imagePosition = .imageLeading
+        item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    }
+    /// macOS keeps the distance from the right end of the menu bar under this key, and reads it when the icon is made.
+    private func moveIcon(right: Bool) {
+        NSStatusBar.system.removeStatusItem(item)
+        UserDefaults.standard.set(right ? 1 : 10_000, forKey: "NSStatusItem Preferred Position icon")
+        makeIcon()
+        model.onTick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.model.onLayout() }      // the panel follows, once the icon has its place
     }
 
     /// The menu bar icon opens and closes the panel.
